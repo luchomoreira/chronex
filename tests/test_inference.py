@@ -94,6 +94,33 @@ def test_reversal_is_reported_without_false_gap(inferer: TemporalFormatInferer) 
     assert result.missing_slot_count == 0
 
 
+def test_unordered_series_with_equal_endpoints_reports_reversal(
+    inferer: TemporalFormatInferer,
+) -> None:
+    result = inferer.detect(
+        [
+            "2026-01-13 00:00:00",
+            "2026-01-13 00:10:00",
+            "2026-01-13 00:00:00",
+        ]
+    )
+
+    assert result.direction == TemporalDirection.UNORDERED
+    assert result.reversal_count == 1
+    assert result.reversals[0].row_number == 3
+
+
+def test_duplicate_values_do_not_create_false_reversals(
+    inferer: TemporalFormatInferer,
+) -> None:
+    ascending = inferer.detect(
+        ["2026-01-13", "2026-01-13", "2026-01-14", "2026-01-15"]
+    )
+
+    assert ascending.direction == TemporalDirection.ASCENDING
+    assert ascending.reversal_count == 0
+
+
 def test_invalid_calendar_date_does_not_abort(inferer: TemporalFormatInferer) -> None:
     result = inferer.detect(["28/02/2026", "31/02/2026", "01/03/2026"])
 
