@@ -173,7 +173,23 @@ class TemporalAnalyzer:
             elif comparison_timestamps[-1] < comparison_timestamps[0]:
                 comparison_direction = TemporalDirection.DESCENDING
             else:
-                return ()
+                first_delta = next(
+                    (
+                        1 if current > previous else -1
+                        for previous, current in zip(
+                            comparison_timestamps, comparison_timestamps[1:]
+                        )
+                        if current != previous
+                    ),
+                    0,
+                )
+                if first_delta == 0:
+                    return ()
+                comparison_direction = (
+                    TemporalDirection.ASCENDING
+                    if first_delta > 0
+                    else TemporalDirection.DESCENDING
+                )
         elif direction not in {
             TemporalDirection.ASCENDING,
             TemporalDirection.DESCENDING,
