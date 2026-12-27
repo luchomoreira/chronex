@@ -75,6 +75,53 @@ def test_ascending_and_descending_are_supported(inferer: TemporalFormatInferer) 
     assert ascending.direction == TemporalDirection.ASCENDING
     assert descending.direction == TemporalDirection.DESCENDING
     assert ascending.format_pattern == descending.format_pattern == "%Y-%m-%d"
+    assert ascending.reversal_count == descending.reversal_count == 0
+
+
+@pytest.mark.parametrize(
+    ("minutes", "direction", "reversal_rows"),
+    [
+        ([0, 10, 0], TemporalDirection.UNORDERED, (3,)),
+        ([10, 10, 0, 0, 10, 20, 10], TemporalDirection.UNORDERED, (5, 7)),
+        ([0, 10, 0, 10, 0], TemporalDirection.UNORDERED, (3, 4, 5)),
+        ([0, 10, 20, 10, 0], TemporalDirection.UNORDERED, (4,)),
+        ([10, 20, 0, 10], TemporalDirection.ASCENDING, (3,)),
+        ([10, 10, 10], TemporalDirection.UNKNOWN, ()),
+    ],
+    ids=("round-trip", "duplicates", "alternating", "one-turn", "dominant", "constant"),
+)
+def test_reversals_with_equal_endpoints(
+    inferer: TemporalFormatInferer,
+    minutes: list[int],
+    direction: TemporalDirection,
+    reversal_rows: tuple[int, ...],
+) -> None:
+    result = inferer.detect([f"2026-01-13 00:{minute:02d}:00" for minute in minutes])
+
+    assert result.direction == direction
+    assert result.reversal_count == len(reversal_rows)
+    assert tuple(item.row_number for item in result.reversals) == reversal_rows
+
+
+def test_reversal_preserves_source_rows_and_offsets(
+    inferer: TemporalFormatInferer,
+) -> None:
+    values = [
+        "2026-01-13T00:00:00+00:00",
+        "2026-01-13T01:10:00+01:00",
+        "2026-01-13T02:10:00+02:00",
+        "garbage",
+        "2026-01-13T03:00:00+03:00",
+    ]
+    result = inferer.detect(values)
+
+    assert result.direction == TemporalDirection.UNORDERED
+    assert result.invalid_rows == (4,)
+    assert result.reversal_count == 1
+    reversal = result.reversals[0]
+    assert reversal.row_number == 5
+    assert reversal.previous_timestamp.isoformat() == values[2]
+    assert reversal.timestamp.isoformat() == values[4]
 
 
 def test_reversal_is_reported_without_false_gap(inferer: TemporalFormatInferer) -> None:
