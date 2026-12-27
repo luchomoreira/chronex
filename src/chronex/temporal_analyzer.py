@@ -166,19 +166,16 @@ class TemporalAnalyzer:
         comparison_timestamps: tuple[datetime, ...],
         direction: TemporalDirection,
     ) -> tuple[Reversal, ...]:
-        comparison_direction = direction
         if direction == TemporalDirection.UNORDERED:
-            if comparison_timestamps[-1] > comparison_timestamps[0]:
-                comparison_direction = TemporalDirection.ASCENDING
-            elif comparison_timestamps[-1] < comparison_timestamps[0]:
-                comparison_direction = TemporalDirection.DESCENDING
-            else:
-                return ()
-        elif direction not in {
-            TemporalDirection.ASCENDING,
-            TemporalDirection.DESCENDING,
-        }:
+            first, last = comparison_timestamps[0], comparison_timestamps[-1]
+            expected_ascending = None if first == last else last > first
+        elif direction in {TemporalDirection.ASCENDING, TemporalDirection.DESCENDING}:
+            expected_ascending = direction == TemporalDirection.ASCENDING
+        else:
             return ()
+
+        # With no net direction, compare consecutive non-zero steps instead.
+        track_changes = expected_ascending is None
         reversals: list[Reversal] = []
         for ((_, previous), (row_number, current)), (
             comparable_previous,
@@ -187,14 +184,10 @@ class TemporalAnalyzer:
             zip(indexed_timestamps, indexed_timestamps[1:]),
             zip(comparison_timestamps, comparison_timestamps[1:]),
         ):
-            is_reversal = (
-                comparison_direction == TemporalDirection.ASCENDING
-                and comparable_current < comparable_previous
-            ) or (
-                comparison_direction == TemporalDirection.DESCENDING
-                and comparable_current > comparable_previous
-            )
-            if is_reversal:
+            if comparable_current == comparable_previous:
+                continue
+            ascending = comparable_current > comparable_previous
+            if expected_ascending is not None and ascending != expected_ascending:
                 reversals.append(
                     Reversal(
                         row_number=row_number,
@@ -202,4 +195,6 @@ class TemporalAnalyzer:
                         timestamp=current,
                     )
                 )
+            if track_changes:
+                expected_ascending = ascending
         return tuple(reversals)
